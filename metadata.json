@@ -1,0 +1,6 @@
+{
+  "name": "ዱቤ ዴሊ · Dube Daily",
+  "description": "Digital grocery credit and delivery app with Customer, Merchant, Courier, and Admin portals, real-time Firebase sync, and offline installability.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

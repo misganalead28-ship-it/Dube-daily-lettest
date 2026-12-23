@@ -1,0 +1,343 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Reusable Hardened Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function authEmail() {
+      return request.auth.token.get('email', '').lower();
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        authEmail() == 'misganalead28@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalEmail(val) {
+      return val is string && val.size() <= 160;
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidArea(val) {
+      return val is string && val.size() <= 16 && val in ['', 'mrs', 'hsl', 'dla', 'msl', 'dls', 'mkl', 'gys', 'tkm', 'oth'];
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidCustomer(d) {
+      return d.keys().hasAll(['id', 'name', 'phone', 'pin', 'limit', 'used', 'cash', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'phone', 'email', 'pin', 'area', 'home', 'ccode', 'employer', 'etype', 'letter', 'limit', 'used', 'cash', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.phone is string && d.phone.size() >= 4 && d.phone.size() <= 32
+        && (!('email' in d) || isValidOptionalEmail(d.email))
+        && d.pin is string && d.pin.size() == 4 && d.pin.matches('^[0-9]{4}$')
+        && (!('area' in d) || isValidArea(d.area))
+        && (!('home' in d) || (d.home is string && d.home.size() <= 200))
+        && (!('ccode' in d) || (d.ccode is string && d.ccode.size() <= 20))
+        && (!('employer' in d) || (d.employer is string && d.employer.size() <= 160))
+        && (!('etype' in d) || (d.etype is string && d.etype in ['', 'gov', 'private']))
+        && (!('letter' in d) || (d.letter is string && d.letter.size() <= 80))
+        && d.limit is number && d.limit >= 0 && d.limit <= 10000000
+        && d.used is number && d.used >= 0 && d.used <= 10000000
+        && d.cash is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMerchant(d) {
+      return d.keys().hasAll(['id', 'name', 'phone', 'pin', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'phone', 'email', 'pin', 'area', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.phone is string && d.phone.size() >= 4 && d.phone.size() <= 32
+        && (!('email' in d) || isValidOptionalEmail(d.email))
+        && d.pin is string && d.pin.size() == 4 && d.pin.matches('^[0-9]{4}$')
+        && (!('area' in d) || (d.area is string && d.area.size() <= 120))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidMerchantDirectory(d) {
+      return d.keys().hasAll(['id', 'name', 'area', 'active', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'area', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.area is string && d.area.size() <= 120
+        && d.active is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCourier(d) {
+      return d.keys().hasAll(['id', 'name', 'phone', 'pin', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'name', 'phone', 'email', 'pin', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.phone is string && d.phone.size() >= 4 && d.phone.size() <= 32
+        && (!('email' in d) || isValidOptionalEmail(d.email))
+        && d.pin is string && d.pin.size() == 4 && d.pin.matches('^[0-9]{4}$')
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCode(d) {
+      return d.keys().hasAll(['code', 'cid', 'customerName', 'customerEmail', 'exp', 'used', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['code', 'cid', 'customerName', 'customerEmail', 'exp', 'used', 'createdAt', 'updatedAt'])
+        && d.code is string && d.code.size() == 6 && d.code.matches('^[0-9]{6}$')
+        && isValidId(d.cid)
+        && d.customerName is string && d.customerName.size() >= 1 && d.customerName.size() <= 120
+        && isValidOptionalEmail(d.customerEmail)
+        && d.exp is number && d.exp > 0
+        && d.used is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTxn(d) {
+      return d.keys().hasAll(['id', 'cid', 'customerName', 'customerEmail', 'mid', 'merchantName', 'merchantEmail', 'amount', 'fee', 'comm', 'status', 'date', 'oid', 'cash', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'cid', 'customerName', 'customerEmail', 'mid', 'merchantName', 'merchantEmail', 'amount', 'fee', 'comm', 'status', 'date', 'oid', 'cash', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.cid)
+        && d.customerName is string && d.customerName.size() <= 120
+        && isValidOptionalEmail(d.customerEmail)
+        && isValidId(d.mid)
+        && d.merchantName is string && d.merchantName.size() <= 120
+        && isValidOptionalEmail(d.merchantEmail)
+        && d.amount is number && d.amount > 0 && d.amount <= 10000000
+        && d.fee is number && d.fee >= 0 && d.fee <= 10000000
+        && d.comm is number && d.comm >= 0 && d.comm <= 10000000
+        && d.status is string && d.status in ['pending', 'confirmed', 'rejected']
+        && isValidIsoDate(d.date)
+        && d.oid is string && d.oid.size() <= 64
+        && d.cash is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll(['id', 'cid', 'customerName', 'customerPhone', 'customerEmail', 'mid', 'merchantName', 'merchantEmail', 'items', 'addr', 'ccode', 'area', 'pay', 'status', 'amount', 'cfee', 'kid', 'courierName', 'courierEmail', 'pcode', 'dcode', 'remit', 'date', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['id', 'cid', 'customerName', 'customerPhone', 'customerEmail', 'mid', 'merchantName', 'merchantEmail', 'items', 'addr', 'ccode', 'area', 'pay', 'status', 'amount', 'cfee', 'kid', 'courierName', 'courierEmail', 'pcode', 'dcode', 'remit', 'date', 'createdAt', 'updatedAt'])
+        && isValidId(d.id)
+        && isValidId(d.cid)
+        && d.customerName is string && d.customerName.size() <= 120
+        && d.customerPhone is string && d.customerPhone.size() <= 32
+        && isValidOptionalEmail(d.customerEmail)
+        && isValidId(d.mid)
+        && d.merchantName is string && d.merchantName.size() <= 120
+        && isValidOptionalEmail(d.merchantEmail)
+        && d.items is string && d.items.size() >= 1 && d.items.size() <= 500
+        && d.addr is string && d.addr.size() >= 1 && d.addr.size() <= 250
+        && d.ccode is string && d.ccode.size() <= 20
+        && isValidArea(d.area)
+        && d.pay is string && d.pay in ['credit', 'cash']
+        && d.status is string && d.status in ['requested', 'priced', 'confirmed', 'accepted', 'pickedup', 'delivered', 'declined', 'cancelled']
+        && d.amount is number && d.amount >= 0 && d.amount <= 10000000
+        && d.cfee is number && d.cfee >= 0 && d.cfee <= 10000000
+        && d.kid is string && d.kid.size() <= 64
+        && d.courierName is string && d.courierName.size() <= 120
+        && isValidOptionalEmail(d.courierEmail)
+        && d.pcode is string && d.pcode.size() <= 4
+        && d.dcode is string && d.dcode.size() <= 4
+        && d.remit is bool
+        && isValidIsoDate(d.date)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(d) {
+      return d.keys().hasAll(['uid', 'email', 'createdAt'])
+        && d.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 160
+        && d.createdAt is timestamp;
+    }
+
+    // ---------- Admins ----------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid) && isAdmin() && isValidAdminUser(incoming()) && incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // ---------- Customers ----------
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isVerifiedUser() && (isAdmin() || (existing().email != '' && existing().email == authEmail()));
+      allow list: if isVerifiedUser() && (isAdmin() || (existing().email != '' && existing().email == authEmail()));
+      allow create: if isValidId(customerId) && isAdmin() && isValidCustomer(incoming()) && incoming().id == customerId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(customerId) && isVerifiedUser() && isValidCustomer(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          existing().email != '' && existing().email == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'updatedAt'])
+          && incoming().used >= existing().used
+          && incoming().used <= existing().limit
+        )
+      );
+      allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    // ---------- Merchants (PII Protected) ----------
+    match /merchants/{merchantId} {
+      allow get: if isValidId(merchantId) && isVerifiedUser() && (isAdmin() || (existing().email != '' && existing().email == authEmail()));
+      allow list: if isVerifiedUser() && (isAdmin() || (existing().email != '' && existing().email == authEmail()));
+      allow create: if isValidId(merchantId) && isAdmin() && isValidMerchant(incoming()) && incoming().id == merchantId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(merchantId) && isAdmin() && isValidMerchant(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(merchantId) && isAdmin();
+    }
+
+    // ---------- Non-PII Merchant Directory ----------
+    match /merchantDirectory/{merchantId} {
+      allow get: if isValidId(merchantId) && isVerifiedUser() && (isAdmin() || existing().active == true);
+      allow list: if isVerifiedUser() && (isAdmin() || existing().active == true);
+      allow create: if isValidId(merchantId) && isAdmin() && isValidMerchantDirectory(incoming()) && incoming().id == merchantId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(merchantId) && isAdmin() && isValidMerchantDirectory(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(merchantId) && isAdmin();
+    }
+
+    // ---------- Couriers (PII Protected) ----------
+    match /couriers/{courierId} {
+      allow get: if isValidId(courierId) && isVerifiedUser() && (isAdmin() || (existing().email != '' && existing().email == authEmail()));
+      allow list: if isVerifiedUser() && (isAdmin() || (existing().email != '' && existing().email == authEmail()));
+      allow create: if isValidId(courierId) && isAdmin() && isValidCourier(incoming()) && incoming().id == courierId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(courierId) && isAdmin() && isValidCourier(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(courierId) && isAdmin();
+    }
+
+    // ---------- Purchase Codes ----------
+    match /codes/{codeId} {
+      allow get: if isValidId(codeId) && isVerifiedUser() && (
+        isAdmin() ||
+        (existing().customerEmail != '' && existing().customerEmail == authEmail())
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (existing().customerEmail != '' && existing().customerEmail == authEmail())
+      );
+      allow create: if isValidId(codeId) && isVerifiedUser() && isValidCode(incoming()) && incoming().code == codeId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (incoming().customerEmail != '' && incoming().customerEmail == authEmail() && incoming().used == false)
+      ) && exists(/databases/$(database)/documents/customers/$(incoming().cid));
+      allow update: if isValidId(codeId) && isVerifiedUser() && isValidCode(incoming()) && incoming().code == existing().code && incoming().cid == existing().cid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          existing().used == false
+          && incoming().used == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'updatedAt'])
+          && existing().customerEmail != '' && existing().customerEmail == authEmail()
+        )
+      );
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
+    // ---------- Transactions ----------
+    match /txns/{txnId} {
+      allow get: if isValidId(txnId) && isVerifiedUser() && (
+        isAdmin() ||
+        (existing().customerEmail != '' && existing().customerEmail == authEmail()) ||
+        (existing().merchantEmail != '' && existing().merchantEmail == authEmail())
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (existing().customerEmail != '' && existing().customerEmail == authEmail()) ||
+        (existing().merchantEmail != '' && existing().merchantEmail == authEmail())
+      );
+      allow create: if isValidId(txnId) && isVerifiedUser() && isValidTxn(incoming()) && incoming().id == txnId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (incoming().customerEmail != '' && incoming().customerEmail == authEmail() && incoming().status == 'confirmed') ||
+        (incoming().merchantEmail != '' && incoming().merchantEmail == authEmail() && incoming().status == 'pending')
+      ) && exists(/databases/$(database)/documents/customers/$(incoming().cid))
+        && exists(/databases/$(database)/documents/merchants/$(incoming().mid));
+      allow update: if isValidId(txnId) && isVerifiedUser() && isValidTxn(incoming()) && incoming().id == existing().id && incoming().cid == existing().cid && incoming().mid == existing().mid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          existing().status == 'pending'
+          && incoming().status in ['confirmed', 'rejected']
+          && existing().customerEmail != '' && existing().customerEmail == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(txnId) && isAdmin();
+    }
+
+    // ---------- Delivery Orders ----------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerifiedUser() && (
+        isAdmin() ||
+        (existing().customerEmail != '' && existing().customerEmail == authEmail()) ||
+        (existing().merchantEmail != '' && existing().merchantEmail == authEmail()) ||
+        (existing().courierEmail != '' && existing().courierEmail == authEmail())
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        (existing().customerEmail != '' && existing().customerEmail == authEmail()) ||
+        (existing().merchantEmail != '' && existing().merchantEmail == authEmail()) ||
+        (existing().courierEmail != '' && existing().courierEmail == authEmail())
+      );
+      allow create: if isValidId(orderId) && isVerifiedUser() && isValidOrder(incoming()) && incoming().id == orderId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (incoming().customerEmail != '' && incoming().customerEmail == authEmail() && incoming().status == 'requested' && incoming().amount == 0 && incoming().kid == '' && incoming().remit == false)
+      ) && exists(/databases/$(database)/documents/customers/$(incoming().cid))
+        && exists(/databases/$(database)/documents/merchants/$(incoming().mid))
+        && incoming().merchantEmail == get(/databases/$(database)/documents/merchants/$(incoming().mid)).data.email;
+      allow update: if isValidId(orderId) && isVerifiedUser() && isValidOrder(incoming()) && incoming().id == existing().id && incoming().cid == existing().cid && incoming().mid == existing().mid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        isAdmin() ||
+        (
+          existing().status == 'requested'
+          && incoming().status in ['priced', 'declined']
+          && existing().merchantEmail != '' && existing().merchantEmail == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'amount', 'cfee', 'updatedAt'])
+        ) ||
+        (
+          existing().status == 'priced'
+          && incoming().status in ['confirmed', 'cancelled']
+          && existing().customerEmail != '' && existing().customerEmail == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'pcode', 'dcode', 'updatedAt'])
+        ) ||
+        (
+          existing().status == 'accepted'
+          && incoming().status == 'pickedup'
+          && existing().merchantEmail != '' && existing().merchantEmail == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        ) ||
+        (
+          existing().status == 'pickedup'
+          && incoming().status == 'delivered'
+          && existing().courierEmail != '' && existing().courierEmail == authEmail()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+  }
+}

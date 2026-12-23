@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Noto Serif Ethiopic", Georgia, serif;
+  --color-brand-green: #0b5b3e;
+  --color-brand-green-mid: #0f6b45;
+  --color-brand-green-bright: #22a068;
+  --color-brand-amber: #f5a21b;
+  --color-brand-amber-soft: #ffb84d;
+  --color-brand-ink: #16243a;
+  --color-brand-muted: #5e6b7c;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --dd-bg: #f7f5ef;
+    --dd-tint: 212, 175, 55;
+    --dd-ink: #16243a;
+    --dd-muted: #5e6b7c;
+    --dd-line: rgba(16, 24, 40, 0.09);
+  }
+
+  :root[data-role="customer"] {
+    --dd-bg: #eef5fb;
+    --dd-tint: 66, 153, 225;
+  }
+
+  :root[data-role="merchant"] {
+    --dd-bg: #f4f0fa;
+    --dd-tint: 124, 92, 191;
+  }
+
+  :root[data-role="courier"] {
+    --dd-bg: #f7f5ef;
+    --dd-tint: 212, 175, 55;
+  }
+
+  :root[data-role="admin"] {
+    --dd-bg: #eef5ef;
+    --dd-tint: 67, 133, 86;
+  }
+
+  html {
+    scroll-padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--dd-ink);
+    font-family: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    background:
+      radial-gradient(880px 440px at 88% -8%, rgba(var(--dd-tint), 0.22), transparent),
+      radial-gradient(720px 420px at -8% 0%, rgba(212, 175, 55, 0.12), transparent),
+      var(--dd-bg);
+    transition: background-color 0.3s ease;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: "Plus Jakarta Sans", "Noto Serif Ethiopic", Georgia, serif;
+  }
+}
+
+.dd-surface {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(16, 24, 40, 0.08);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 18px 40px -24px rgba(16, 24, 40, 0.22);
+}
+
+.dd-hero {
+  background: linear-gradient(150deg, rgba(var(--dd-tint), 0.18) 0%, #ffffff 74%);
+  border: 1px solid rgba(var(--dd-tint), 0.36);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 18px 40px -24px rgba(16, 24, 40, 0.2);
+}
+
+.dd-btn-primary {
+  background: linear-gradient(180deg, #22a068 0%, #0b5b3e 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -8px 16px -10px rgba(0, 40, 24, 0.45),
+    0 10px 22px -10px rgba(11, 91, 62, 0.7);
+}
+
+.dd-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+}
+
+.dd-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.dd-code-box {
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    linear-gradient(135deg, #f5a21b, #0f6b45) border-box;
+  border: 2px solid transparent;
+}
+
+.dd-gradient-text {
+  background: linear-gradient(90deg, #0b5b3e 0%, #16905c 58%, #e8890c 112%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dd-meter-fill {
+  background: linear-gradient(90deg, #0f6b45 0%, #f5a21b 100%);
+}

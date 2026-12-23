@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "Customer": {
+      "title": "Customer",
+      "description": "A registered Dube Daily grocery credit or cash customer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Document identifier", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Customer full name", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "description": "Phone number", "minLength": 4, "maxLength": 32 },
+        "email": { "type": "string", "description": "Optional verified Google account email for multi-device login", "maxLength": 160 },
+        "pin": { "type": "string", "description": "4-digit login PIN", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "area": { "type": "string", "description": "Neighborhood area code", "maxLength": 16, "enum": ["", "mrs", "hsl", "dla", "msl", "dls", "mkl", "gys", "tkm", "oth"] },
+        "home": { "type": "string", "description": "Home landmark or apartment note", "maxLength": 200 },
+        "ccode": { "type": "string", "description": "Generated customer delivery code e.g. MRS-001", "maxLength": 20 },
+        "employer": { "type": "string", "description": "Employer or government ministry name", "maxLength": 160 },
+        "etype": { "type": "string", "description": "Employer type", "enum": ["gov", "private", ""] },
+        "letter": { "type": "string", "description": "Employer authorization letter number", "maxLength": 80 },
+        "limit": { "type": "number", "description": "Approved credit limit in Birr" },
+        "used": { "type": "number", "description": "Currently used credit balance in Birr" },
+        "cash": { "type": "boolean", "description": "True if cash-only customer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["id", "name", "phone", "pin", "limit", "used", "cash", "createdAt", "updatedAt"]
+    },
+    "Merchant": {
+      "title": "Merchant",
+      "description": "A partner grocery shop accepting Dube Daily codes and delivery orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Document identifier", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Shop or merchant name", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "description": "Merchant phone number", "minLength": 4, "maxLength": 32 },
+        "email": { "type": "string", "description": "Optional verified Google account email for multi-device login", "maxLength": 160 },
+        "pin": { "type": "string", "description": "4-digit login PIN", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "area": { "type": "string", "description": "Shop area or neighborhood label", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["id", "name", "phone", "pin", "createdAt", "updatedAt"]
+    },
+    "MerchantDirectory": {
+      "title": "MerchantDirectory",
+      "description": "Non-PII shop directory so customers can pick a partner grocery store.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Merchant document identifier", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Shop display name", "minLength": 1, "maxLength": 120 },
+        "area": { "type": "string", "description": "Shop neighborhood", "maxLength": 120 },
+        "active": { "type": "boolean", "description": "Whether shop is currently active" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["id", "name", "area", "active", "createdAt", "updatedAt"]
+    },
+    "Courier": {
+      "title": "Courier",
+      "description": "A delivery courier fulfilling confirmed grocery orders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Document identifier", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "description": "Courier full name", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "description": "Courier phone number", "minLength": 4, "maxLength": 32 },
+        "email": { "type": "string", "description": "Optional verified Google account email for multi-device login", "maxLength": 160 },
+        "pin": { "type": "string", "description": "4-digit login PIN", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["id", "name", "phone", "pin", "createdAt", "updatedAt"]
+    },
+    "PurchaseCode": {
+      "title": "PurchaseCode",
+      "description": "Short-lived 6-digit in-store purchase code generated by a credit customer.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "6-digit numeric code", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "cid": { "type": "string", "description": "Customer document ID", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "description": "Customer name snapshot", "maxLength": 120 },
+        "customerEmail": { "type": "string", "description": "Customer verified email snapshot", "maxLength": 160 },
+        "exp": { "type": "number", "description": "Expiration timestamp in epoch ms" },
+        "used": { "type": "boolean", "description": "Whether code has been redeemed" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["code", "cid", "customerName", "customerEmail", "exp", "used", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "An in-store or delivery grocery purchase transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Document identifier", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cid": { "type": "string", "description": "Customer document ID", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "description": "Customer name snapshot", "maxLength": 120 },
+        "customerEmail": { "type": "string", "description": "Customer email snapshot", "maxLength": 160 },
+        "mid": { "type": "string", "description": "Merchant document ID", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantName": { "type": "string", "description": "Merchant name snapshot", "maxLength": 120 },
+        "merchantEmail": { "type": "string", "description": "Merchant email snapshot", "maxLength": 160 },
+        "amount": { "type": "number", "description": "Item price before fee in Birr" },
+        "fee": { "type": "number", "description": "Service fee or cash delivery fee in Birr" },
+        "comm": { "type": "number", "description": "Merchant 4% commission in Birr" },
+        "status": { "type": "string", "description": "Transaction status", "enum": ["pending", "confirmed", "rejected"] },
+        "date": { "type": "string", "description": "ISO date YYYY-MM-DD", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "oid": { "type": "string", "description": "Optional linked order document ID", "maxLength": 64 },
+        "cash": { "type": "boolean", "description": "True if cash order" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["id", "cid", "customerName", "customerEmail", "mid", "merchantName", "merchantEmail", "amount", "fee", "comm", "status", "date", "oid", "cash", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A grocery delivery order flowing through customer, merchant, and courier.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Document identifier", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cid": { "type": "string", "description": "Customer document ID", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "description": "Customer name snapshot", "maxLength": 120 },
+        "customerPhone": { "type": "string", "description": "Customer phone snapshot for delivery", "maxLength": 32 },
+        "customerEmail": { "type": "string", "description": "Customer email snapshot", "maxLength": 160 },
+        "mid": { "type": "string", "description": "Merchant document ID", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "merchantName": { "type": "string", "description": "Merchant name snapshot", "maxLength": 120 },
+        "merchantEmail": { "type": "string", "description": "Merchant email snapshot", "maxLength": 160 },
+        "items": { "type": "string", "description": "Requested grocery items description", "minLength": 1, "maxLength": 500 },
+        "addr": { "type": "string", "description": "Delivery address and landmark", "minLength": 1, "maxLength": 250 },
+        "ccode": { "type": "string", "description": "Customer delivery code e.g. MRS-001", "maxLength": 20 },
+        "area": { "type": "string", "description": "Delivery area code", "maxLength": 16 },
+        "pay": { "type": "string", "description": "Payment mode", "enum": ["credit", "cash"] },
+        "status": { "type": "string", "description": "Delivery order status", "enum": ["requested", "priced", "confirmed", "accepted", "pickedup", "delivered", "declined", "cancelled"] },
+        "amount": { "type": "number", "description": "Item price set by merchant in Birr" },
+        "cfee": { "type": "number", "description": "Custom cash delivery fee in Birr" },
+        "kid": { "type": "string", "description": "Assigned courier document ID", "maxLength": 64 },
+        "courierName": { "type": "string", "description": "Assigned courier name", "maxLength": 120 },
+        "courierEmail": { "type": "string", "description": "Assigned courier email", "maxLength": 160 },
+        "pcode": { "type": "string", "description": "4-digit pickup verification code", "maxLength": 4 },
+        "dcode": { "type": "string", "description": "4-digit delivery verification code", "maxLength": 4 },
+        "remit": { "type": "boolean", "description": "Whether courier remitted collected cash to office" },
+        "date": { "type": "string", "description": "ISO date YYYY-MM-DD", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["id", "cid", "customerName", "customerPhone", "customerEmail", "mid", "merchantName", "merchantEmail", "items", "addr", "ccode", "area", "pay", "status", "amount", "cfee", "kid", "courierName", "courierEmail", "pcode", "dcode", "remit", "date", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Delegated admin access record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Admin Firebase Auth UID", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "description": "Admin email address", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Registered credit and cash customers (PII restricted to admin or owning verified email)."
+    },
+    "/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "Partner grocery merchants (PII restricted to admin or owning verified email)."
+    },
+    "/merchantDirectory/{merchantId}": {
+      "schema": { "$ref": "#/entities/MerchantDirectory" },
+      "description": "Non-PII active shop list for customer order selection."
+    },
+    "/couriers/{courierId}": {
+      "schema": { "$ref": "#/entities/Courier" },
+      "description": "Registered delivery couriers (PII restricted to admin or owning verified email)."
+    },
+    "/codes/{codeId}": {
+      "schema": { "$ref": "#/entities/PurchaseCode" },
+      "description": "Active 6-digit in-store credit purchase codes."
+    },
+    "/txns/{txnId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "In-store and delivery transaction ledger."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Grocery delivery orders across customer, merchant, and courier."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Delegated administrator UIDs."
+    }
+  }
+}
