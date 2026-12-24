@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Noto Serif Ethiopic", Georgia, serif;
+  --font-sans: "Manrope", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
   --color-brand-green: #0b5b3e;
   --color-brand-green-mid: #0f6b45;
   --color-brand-green-bright: #22a068;
@@ -15,31 +15,40 @@
 @layer base {
   :root {
     color-scheme: light;
-    --dd-bg: #f7f5ef;
-    --dd-tint: 212, 175, 55;
+    --dd-bg: #e7f0e9;
+    --dd-tint: 30, 86, 59;
     --dd-ink: #16243a;
-    --dd-muted: #5e6b7c;
-    --dd-line: rgba(16, 24, 40, 0.09);
+    --dd-muted: #536270;
+    --dd-line: rgba(16, 24, 40, 0.08);
+    --dd-pattern: none;
   }
 
+  /* 100 Birr inspired: crisp azure blue + subtle guilloche security wave pattern */
   :root[data-role="customer"] {
-    --dd-bg: #eef5fb;
-    --dd-tint: 66, 153, 225;
+    --dd-bg: #e6f1f8;
+    --dd-tint: 44, 111, 160;
+    --dd-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cg fill='none' stroke='%232C6FA0' stroke-opacity='0.11' stroke-width='0.9'%3E%3Cpath d='M0 30 Q30 4 60 30 T120 30'/%3E%3Cpath d='M0 30 Q30 56 60 30 T120 30'/%3E%3Cpath d='M0 15 Q30 -4 60 15 T120 15'/%3E%3Cpath d='M0 45 Q30 64 60 45 T120 45'/%3E%3Ccircle cx='60' cy='30' r='11' stroke-dasharray='2 2'/%3E%3Ccircle cx='60' cy='30' r='5'/%3E%3Ccircle cx='0' cy='30' r='7' stroke-dasharray='2 2'/%3E%3Ccircle cx='120' cy='30' r='7' stroke-dasharray='2 2'/%3E%3C/g%3E%3C/svg%3E");
   }
 
+  /* 200 Birr inspired: royal plum-violet + interlocking lattice guilloche pattern */
   :root[data-role="merchant"] {
-    --dd-bg: #f4f0fa;
-    --dd-tint: 124, 92, 191;
+    --dd-bg: #f1e7f4;
+    --dd-tint: 123, 75, 138;
+    --dd-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%237B4B8A' stroke-opacity='0.11' stroke-width='0.85'%3E%3Cpath d='M48 0 L96 48 L48 96 L0 48 Z'/%3E%3Cpath d='M48 14 L82 48 L48 82 L14 48 Z' stroke-dasharray='3 2'/%3E%3Ccircle cx='48' cy='48' r='22'/%3E%3Ccircle cx='48' cy='48' r='14' stroke-dasharray='2 2'/%3E%3Cpath d='M0 0 Q48 24 96 0 M0 96 Q48 72 96 96 M0 0 Q24 48 0 96 M96 0 Q72 48 96 96'/%3E%3C/g%3E%3C/svg%3E");
   }
 
+  /* Courier: warm parchment-gold banknote guilloche pattern */
   :root[data-role="courier"] {
-    --dd-bg: #f7f5ef;
-    --dd-tint: 212, 175, 55;
+    --dd-bg: #f5efe0;
+    --dd-tint: 166, 124, 45;
+    --dd-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='108' height='54' viewBox='0 0 108 54'%3E%3Cg fill='none' stroke='%23A67C2D' stroke-opacity='0.12' stroke-width='0.85'%3E%3Cpath d='M0 27 C27 0 27 54 54 27 C81 0 81 54 108 27'/%3E%3Cpath d='M0 27 C27 54 27 0 54 27 C81 54 81 0 108 27'/%3E%3Cpath d='M0 9 H108 M0 45 H108' stroke-opacity='0.06' stroke-dasharray='4 4'/%3E%3Ccircle cx='54' cy='27' r='8'/%3E%3C/g%3E%3C/svg%3E");
   }
 
+  /* Dollar inspired: classic US treasury mint-green crosshatch & oval guilloche pattern */
   :root[data-role="admin"] {
-    --dd-bg: #eef5ef;
-    --dd-tint: 67, 133, 86;
+    --dd-bg: #e5efe7;
+    --dd-tint: 30, 86, 59;
+    --dd-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='64' viewBox='0 0 112 64'%3E%3Cg fill='none' stroke='%231E563B' stroke-opacity='0.11' stroke-width='0.8'%3E%3Cpath d='M0 0 L112 64 M112 0 L0 64 M56 0 L112 32 L56 64 L0 32 Z' stroke-opacity='0.06'/%3E%3Cellipse cx='56' cy='32' rx='36' ry='20'/%3E%3Cellipse cx='56' cy='32' rx='26' ry='13' stroke-dasharray='2 2'/%3E%3Cellipse cx='56' cy='32' rx='14' ry='7'/%3E%3Cpath d='M0 32 H112' stroke-opacity='0.07' stroke-dasharray='3 3'/%3E%3C/g%3E%3C/svg%3E");
   }
 
   html {
@@ -49,14 +58,20 @@
   body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
     color: var(--dd-ink);
-    font-family: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, sans-serif;
+    font-family: "Manrope", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
-    background:
-      radial-gradient(880px 440px at 88% -8%, rgba(var(--dd-tint), 0.22), transparent),
-      radial-gradient(720px 420px at -8% 0%, rgba(212, 175, 55, 0.12), transparent),
-      var(--dd-bg);
+    -moz-osx-font-smoothing: grayscale;
+    background-color: var(--dd-bg);
+    background-image:
+      radial-gradient(900px 460px at 88% -8%, rgba(var(--dd-tint), 0.18), transparent),
+      radial-gradient(700px 420px at -8% 100%, rgba(var(--dd-tint), 0.14), transparent),
+      var(--dd-pattern);
+    background-repeat: no-repeat, no-repeat, repeat;
+    background-attachment: fixed;
     transition: background-color 0.3s ease;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -66,38 +81,47 @@
   h2,
   h3,
   .font-display {
-    font-family: "Plus Jakarta Sans", "Noto Serif Ethiopic", Georgia, serif;
+    font-family: "Manrope", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  @media print {
+    body {
+      background: #ffffff !important;
+      background-image: none !important;
+    }
   }
 }
 
 .dd-surface {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(16, 24, 40, 0.08);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(var(--dd-tint), 0.16);
   box-shadow:
     inset 0 1px 0 #ffffff,
-    0 1px 2px rgba(16, 24, 40, 0.05),
-    0 18px 40px -24px rgba(16, 24, 40, 0.22);
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 18px 42px -24px rgba(var(--dd-tint), 0.24);
 }
 
 .dd-hero {
-  background: linear-gradient(150deg, rgba(var(--dd-tint), 0.18) 0%, #ffffff 74%);
-  border: 1px solid rgba(var(--dd-tint), 0.36);
+  background:
+    linear-gradient(150deg, rgba(var(--dd-tint), 0.14) 0%, rgba(255, 255, 255, 0.96) 76%);
+  border: 1px solid rgba(var(--dd-tint), 0.28);
   box-shadow:
     inset 0 1px 0 #ffffff,
-    0 1px 2px rgba(16, 24, 40, 0.05),
-    0 18px 40px -24px rgba(16, 24, 40, 0.2);
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 18px 42px -24px rgba(var(--dd-tint), 0.22);
 }
 
 .dd-btn-primary {
-  background: linear-gradient(180deg, #22a068 0%, #0b5b3e 100%);
+  background: linear-gradient(180deg, #1b955f 0%, #0b5b3e 100%);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 0 -8px 16px -10px rgba(0, 40, 24, 0.45),
-    0 10px 22px -10px rgba(11, 91, 62, 0.7);
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 10px 22px -10px rgba(11, 91, 62, 0.65);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
 }
 
 .dd-btn-primary:hover:not(:disabled) {
@@ -116,10 +140,7 @@
 }
 
 .dd-gradient-text {
-  background: linear-gradient(90deg, #0b5b3e 0%, #16905c 58%, #e8890c 112%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #0b5b3e;
 }
 
 .dd-meter-fill {

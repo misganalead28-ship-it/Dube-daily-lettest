@@ -18,6 +18,7 @@ import {
   type Transaction,
 } from '../types';
 import {DataTable, KeyValueRow, Tag} from './DataTable';
+import {PromoBanner} from './PromoBanner';
 
 interface CustomerPortalProps {
   customer: Customer;
@@ -340,9 +341,9 @@ export function CustomerPortal({
         </div>
       )}
 
-      {/* Main layout grid on desktop */}
-      <div className="grid gap-5 lg:grid-cols-12 items-start">
-        <div className="space-y-5 lg:col-span-7">
+      {/* Primary action card */}
+      <div className="space-y-5 max-w-2xl mx-auto w-full">
+        <div className="space-y-5">
           {/* Active code or action card */}
           <section className="dd-surface rounded-3xl p-6">
             {activeCode ? (
@@ -542,35 +543,8 @@ export function CustomerPortal({
           ))}
         </div>
 
-        {/* Promo banner + quick limit snapshot */}
-        <div className="space-y-5 lg:col-span-5">
-          {!customer.cash && (
-            <section className="dd-hero rounded-3xl p-6">
-              <div className="flex items-center justify-between gap-2 text-sm text-[#5E6B7C]">
-                <span>ቀሪ የዱቤ ሊሚት</span>
-                <span>{usedPct}% ጥቅም ላይ</span>
-              </div>
-              <div className="font-display font-extrabold text-3xl dd-gradient-text mt-1">
-                {br(remaining)}
-              </div>
-              <div className="h-2 bg-black/[0.08] rounded-full overflow-hidden mt-3">
-                <div className="h-full dd-meter-fill rounded-full" style={{width: `${usedPct}%`}} />
-              </div>
-              <div className="flex items-center justify-between text-xs text-[#5E6B7C] mt-2">
-                <span>የተጠቀሙት {br(customer.used)}</span>
-                <span>ጠቅላላ {br(customer.limit)}</span>
-              </div>
-            </section>
-          )}
-
-          <div className="rounded-3xl overflow-hidden shadow-md border border-black/5 bg-white">
-            <img
-              src="/banner.jpg"
-              alt="ዛሬ ዱቤ አለ — Dube Daily"
-              className="w-full aspect-[2/1] object-cover block"
-            />
-          </div>
-        </div>
+        {/* Slim sliding promotional banner */}
+        <PromoBanner />
       </div>
     </div>
   );

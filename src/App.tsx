@@ -15,7 +15,8 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
-  LogOut,
+  KeyRound,
+  MapPin,
   Menu,
   ShieldCheck,
   ShoppingBag,
@@ -25,10 +26,8 @@ import {
 } from 'lucide-react';
 import {
   ADMIN_EMAIL,
-  addrOf,
   calc,
   calcOrder,
-  createDemoSeedState,
   genCcode,
   maxPrice,
   newDocId,
@@ -55,12 +54,27 @@ import {
   signOutUser,
   testConnection,
 } from './firebase';
+import {
+  clearPinLock,
+  loadStoredPinLock,
+  savePinLock,
+  verifyPinLock,
+  type StoredPinLock,
+} from './utils/pinLock';
 import {CustomerPortal} from './components/CustomerPortal';
 import {MerchantPortal} from './components/MerchantPortal';
 import {CourierPortal} from './components/CourierPortal';
 import {AdminPortal} from './components/AdminPortal';
 import {DrawerMenu} from './components/DrawerMenu';
 import {OfflineBanner, PWAInstallButton} from './components/PWAInstallButton';
+import {PromoBanner} from './components/PromoBanner';
+import {PinLockScreen} from './components/PinLockScreen';
+import {
+  hasAcceptedTerms,
+  markTermsAccepted,
+  TERMS_AGREE_LABEL,
+  TermsModal,
+} from './components/TermsModal';
 
 const EMPTY_STATE: AppState = {
   customers: [],
@@ -72,38 +86,6 @@ const EMPTY_STATE: AppState = {
   orders: [],
 };
 
-const DEMO_STORAGE_KEY = 'dd_local_demo_v2';
-
-function loadDemoState(): AppState {
-  try {
-    const raw = localStorage.getItem(DEMO_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AppState>;
-      if (Array.isArray(parsed.customers) && Array.isArray(parsed.merchants)) {
-        return {
-          customers: parsed.customers || [],
-          merchants: parsed.merchants || [],
-          merchantDirectory:
-            parsed.merchantDirectory ||
-            (parsed.merchants || []).map((m) => ({
-              id: m.id,
-              name: m.name,
-              area: m.area,
-              active: true,
-            })),
-          couriers: parsed.couriers || [],
-          codes: parsed.codes || [],
-          txns: parsed.txns || [],
-          orders: parsed.orders || [],
-        };
-      }
-    }
-  } catch {
-    // ignore storage read errors
-  }
-  return createDemoSeedState();
-}
-
 function mergeById<T extends {id: string}>(parts: Record<string, T[]>): T[] {
   const map = new Map<string, T>();
   for (const list of Object.values(parts)) {
@@ -114,17 +96,52 @@ function mergeById<T extends {id: string}>(parts: Record<string, T[]>): T[] {
   return Array.from(map.values());
 }
 
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.58-5.15 3.58-8.84Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.27A7.2 7.2 0 0 1 4.89 12c0-.79.14-1.56.38-2.27v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l4-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.1c.95-2.85 3.6-4.96 6.73-4.96Z"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isDelegatedAdmin, setIsDelegatedAdmin] = useState(false);
-  const [isDemoMode, setIsDemoMode] = useState(false);
+
+  // Returning quick-PIN unlock state
+  const [pinRecord, setPinRecord] = useState<StoredPinLock | null>(() => loadStoredPinLock());
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [pinMode, setPinMode] = useState<'none' | 'setup'>('none');
+  const [promptedPinForUid, setPromptedPinForUid] = useState<string | null>(null);
 
   const [role, setRole] = useState<Role>('customer');
   const [page, setPage] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [termsTab, setTermsTab] = useState<'short' | 'full'>('short');
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(() => hasAcceptedTerms());
 
-  const [who, setWho] = useState<{customer: string | null; merchant: string | null; courier: string | null}>({
+  const [who, setWho] = useState<{
+    customer: string | null;
+    merchant: string | null;
+    courier: string | null;
+  }>({
     customer: null,
     merchant: null,
     courier: null,
@@ -139,7 +156,7 @@ export default function App() {
     admin: '',
   });
 
-  // Phone + PIN login state
+  // Phone + PIN login state (for admin portal quick switching)
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPin, setLoginPin] = useState('');
   const [loginErr, setLoginErr] = useState('');
@@ -148,27 +165,15 @@ export default function App() {
   const txnsBucketsRef = useRef<Record<string, Transaction[]>>({});
   const ordersBucketsRef = useRef<Record<string, Order[]>>({});
 
-  const isAdmin =
-    isDemoMode ||
-    Boolean(
-      user?.emailVerified &&
-        ((user.email || '').toLowerCase() === ADMIN_EMAIL || isDelegatedAdmin),
-    );
+  const isAdmin = Boolean(
+    user?.emailVerified &&
+      ((user.email || '').toLowerCase() === ADMIN_EMAIL || isDelegatedAdmin),
+  );
 
   // Sync data-role attribute for role-tinted background
   useEffect(() => {
     document.documentElement.setAttribute('data-role', role);
   }, [role]);
-
-  // Persist demo state to localStorage when in demo mode
-  useEffect(() => {
-    if (!isDemoMode) return;
-    try {
-      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore quota errors
-    }
-  }, [isDemoMode, state]);
 
   // Initial Firebase connectivity probe + Auth state listener
   useEffect(() => {
@@ -176,8 +181,25 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setIsDelegatedAdmin(false);
+
+      if (!nextUser) {
+        setPinUnlocked(false);
+        setPinMode('none');
+        setAuthReady(true);
+        return;
+      }
+
+      const saved = loadStoredPinLock();
+      if (saved && saved.uid === nextUser.uid) {
+        setPinRecord(saved);
+        // Require quick PIN unlock when returning with a saved device PIN
+        setPinUnlocked(false);
+      } else {
+        setPinRecord(null);
+        setPinUnlocked(true);
+      }
+
       if (
-        nextUser &&
         nextUser.emailVerified &&
         (nextUser.email || '').toLowerCase() !== ADMIN_EMAIL
       ) {
@@ -188,24 +210,38 @@ export default function App() {
           setIsDelegatedAdmin(false);
         }
       }
+
       if (
-        nextUser &&
         nextUser.emailVerified &&
         (nextUser.email || '').toLowerCase() === ADMIN_EMAIL
       ) {
         setRole('admin');
       }
+
       setAuthReady(true);
     });
     return unsub;
   }, []);
 
-  // Real-time Firestore listeners (gated on authReady + signed-in verified user)
+  // Prompt first-time PIN setup after fresh Google sign-in
   useEffect(() => {
-    if (isDemoMode || !authReady || !user || !user.emailVerified) {
-      if (!isDemoMode) {
-        setState(EMPTY_STATE);
-      }
+    if (
+      authReady &&
+      user &&
+      user.emailVerified &&
+      !pinRecord &&
+      pinMode === 'none' &&
+      promptedPinForUid !== user.uid
+    ) {
+      setPromptedPinForUid(user.uid);
+      setPinMode('setup');
+    }
+  }, [authReady, user, pinRecord, pinMode, promptedPinForUid]);
+
+  // Real-time Firestore listeners (gated on authReady + verified user)
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) {
+      setState(EMPTY_STATE);
       return;
     }
 
@@ -297,7 +333,6 @@ export default function App() {
         ),
       );
     } else {
-      // Scoped queries for non-admin verified Google users
       unsubs.push(
         onSnapshot(
           query(collection(db, 'merchantDirectory'), where('active', '==', true), limit(100)),
@@ -393,9 +428,8 @@ export default function App() {
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [authReady, user, isAdmin, isDemoMode]);
+  }, [authReady, user, isAdmin]);
 
-  // Helper to update role note
   const setNote = useCallback((r: Role, msg: string) => {
     setNotes((prev) => ({...prev, [r]: msg}));
   }, []);
@@ -423,7 +457,7 @@ export default function App() {
     [state.couriers, who.courier],
   );
 
-  // Clean up stale active profile selections if deleted
+  // Clean up stale selections if deleted
   useEffect(() => {
     if (who.customer && !state.customers.some((c) => c.id === who.customer)) {
       setWho((prev) => ({...prev, customer: null}));
@@ -436,29 +470,13 @@ export default function App() {
     }
   }, [state.customers, state.merchants, state.couriers, who]);
 
-  const enterDemoMode = () => {
-    const seed = loadDemoState();
-    setState(seed);
-    setIsDemoMode(true);
-    setWho({
-      customer: seed.customers[0]?.id || null,
-      merchant: seed.merchants[0]?.id || null,
-      courier: seed.couriers[0]?.id || null,
-    });
-    setRole('customer');
-    setPage(null);
-    setGlobalErr('');
-  };
-
   const handleSignOut = async () => {
-    if (isDemoMode) {
-      setIsDemoMode(false);
-      setState(EMPTY_STATE);
-      setWho({customer: null, merchant: null, courier: null});
-      setPage(null);
-      return;
-    }
     try {
+      clearPinLock();
+      setPinRecord(null);
+      setPinUnlocked(false);
+      setPinMode('none');
+      setPromptedPinForUid(null);
       await signOutUser();
       setWho({customer: null, merchant: null, courier: null});
       setPage(null);
@@ -468,10 +486,15 @@ export default function App() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (!termsAccepted) {
+      setGlobalErr('እባክዎ መጀመሪያ የአጠቃቀም ውሉን (Terms & Conditions) አንብበው «እስማማለሁ» የሚለውን ምልክት ያድርጉ።');
+      return;
+    }
     setAuthBusy(true);
     setGlobalErr('');
     try {
       await signInWithGoogle();
+      markTermsAccepted();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!/popup-closed-by-user/i.test(msg)) {
@@ -480,6 +503,28 @@ export default function App() {
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  const handleSetupPin = async (pin: string) => {
+    if (!user) return;
+    const saved = await savePinLock({
+      uid: user.uid,
+      email: (user.email || '').toLowerCase(),
+      displayName: user.displayName || (isAdmin ? 'አስተዳደር' : ''),
+      pin,
+    });
+    setPinRecord(saved);
+    setPinUnlocked(true);
+    setPinMode('none');
+  };
+
+  const handleUnlockWithPin = async (pin: string): Promise<boolean> => {
+    if (!pinRecord) return false;
+    const ok = await verifyPinLock(pin, pinRecord);
+    if (ok) {
+      setPinUnlocked(true);
+    }
+    return ok;
   };
 
   // ---------- Customer Actions ----------
@@ -503,11 +548,6 @@ export default function App() {
       used: false,
     };
 
-    if (isDemoMode) {
-      setState((prev) => ({...prev, codes: [...prev.codes, payload]}));
-      setNote('customer', '');
-      return;
-    }
     try {
       await setDoc(doc(db, 'codes', code), {
         ...payload,
@@ -532,17 +572,6 @@ export default function App() {
       setNote('customer', 'ሊሚትዎ አይበቃም፤ ግዢው ውድቅ ሆኗል።');
     } else {
       setNote('customer', '');
-    }
-
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        txns: prev.txns.map((t) => (t.id === txn.id ? {...t, status: nextStatus} : t)),
-        customers: prev.customers.map((c) =>
-          c.id === cust.id ? {...c, used: nextUsed} : c,
-        ),
-      }));
-      return;
     }
 
     try {
@@ -609,11 +638,6 @@ export default function App() {
       date: todayIso(),
     };
 
-    if (isDemoMode) {
-      setState((prev) => ({...prev, orders: [...prev.orders, order]}));
-      setNote('customer', 'ትዕዛዝዎ ለሱቁ ተልኳል። ዋጋ እስኪወጣ ይጠብቁ።');
-      return true;
-    }
     try {
       await setDoc(doc(db, 'orders', id), {
         ...order,
@@ -666,20 +690,6 @@ export default function App() {
       cash: order.pay === 'cash',
     };
 
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id ? {...o, status: nextStatus, pcode, dcode} : o,
-        ),
-        customers: prev.customers.map((x) =>
-          x.id === cust.id ? {...x, used: nextUsed} : x,
-        ),
-        txns: canApprove ? [...prev.txns, newTxn] : prev.txns,
-      }));
-      return;
-    }
-
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'orders', order.id), {
@@ -716,7 +726,7 @@ export default function App() {
       setNote('merchant', '');
       return localFound;
     }
-    if (!isDemoMode && /^\d{6}$/.test(code)) {
+    if (/^\d{6}$/.test(code)) {
       try {
         const snap = await getDoc(doc(db, 'codes', code));
         if (snap.exists()) {
@@ -768,18 +778,6 @@ export default function App() {
       cash: false,
     };
 
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        codes: prev.codes.map((k) =>
-          k.code === codeObj.code ? {...k, used: true} : k,
-        ),
-        txns: [...prev.txns, newTxn],
-      }));
-      setNote('merchant', 'ዋጋው ተልኳል። ደንበኛው እስኪያረጋግጥ ይጠብቁ።');
-      return true;
-    }
-
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'codes', codeObj.code), {
@@ -824,17 +822,6 @@ export default function App() {
     }
     const feeValue = order.pay === 'cash' ? cfee : 0;
 
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id ? {...o, amount, cfee: feeValue, status: 'priced'} : o,
-        ),
-      }));
-      setNote('merchant', 'ዋጋው ተልኳል። ደንበኛው እስኪያረጋግጥ ይጠብቁ።');
-      return true;
-    }
-
     try {
       await updateDoc(doc(db, 'orders', order.id), {
         amount,
@@ -851,16 +838,6 @@ export default function App() {
   };
 
   const handleDeclineOrder = async (order: Order) => {
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id ? {...o, status: 'declined'} : o,
-        ),
-      }));
-      setNote('merchant', '');
-      return;
-    }
     try {
       await updateDoc(doc(db, 'orders', order.id), {
         status: 'declined',
@@ -876,16 +853,6 @@ export default function App() {
     if (pickupCode !== order.pcode) {
       setNote('merchant', 'የወጣቱ ኮድ ትክክል አይደለም።');
       return false;
-    }
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id ? {...o, status: 'pickedup'} : o,
-        ),
-      }));
-      setNote('merchant', 'ዕቃው ለወጣቱ ተላልፏል።');
-      return true;
     }
     try {
       await updateDoc(doc(db, 'orders', order.id), {
@@ -903,24 +870,6 @@ export default function App() {
   // ---------- Courier Actions ----------
   const handleAcceptOrder = async (order: Order) => {
     if (!activeCourier) return;
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id
-            ? {
-                ...o,
-                status: 'accepted',
-                kid: activeCourier.id,
-                courierName: activeCourier.name,
-                courierEmail: activeCourier.email || '',
-              }
-            : o,
-        ),
-      }));
-      setNote('courier', '');
-      return;
-    }
     try {
       await updateDoc(doc(db, 'orders', order.id), {
         status: 'accepted',
@@ -940,16 +889,6 @@ export default function App() {
       setNote('courier', 'የደንበኛው ኮድ ትክክል አይደለም።');
       return false;
     }
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id ? {...o, status: 'delivered'} : o,
-        ),
-      }));
-      setNote('courier', 'ዴሊቨሪው ተጠናቋል።');
-      return true;
-    }
     try {
       await updateDoc(doc(db, 'orders', order.id), {
         status: 'delivered',
@@ -966,16 +905,6 @@ export default function App() {
   // ---------- Admin Actions ----------
   const handleUpdateCustomerLimit = async (cust: Customer, newLimit: number) => {
     if (Number.isNaN(newLimit) || newLimit < 0) return;
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        customers: prev.customers.map((c) =>
-          c.id === cust.id ? {...c, limit: newLimit} : c,
-        ),
-      }));
-      setNote('admin', `የ ${cust.name} ሊሚት ተቀይሯል።`);
-      return;
-    }
     try {
       await updateDoc(doc(db, 'customers', cust.id), {
         limit: newLimit,
@@ -988,16 +917,6 @@ export default function App() {
   };
 
   const handleMarkCustomerRepaid = async (cust: Customer) => {
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        customers: prev.customers.map((c) =>
-          c.id === cust.id ? {...c, used: 0} : c,
-        ),
-      }));
-      setNote('admin', `የ ${cust.name} ዕዳ ተከፍሏል ተብሎ ተመዝግቧል።`);
-      return;
-    }
     try {
       await updateDoc(doc(db, 'customers', cust.id), {
         used: 0,
@@ -1011,16 +930,6 @@ export default function App() {
 
   const handleAssignCustomerCode = async (cust: Customer, area: AreaCode) => {
     const ccode = genCcode(area, state.customers);
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        customers: prev.customers.map((c) =>
-          c.id === cust.id ? {...c, area, ccode} : c,
-        ),
-      }));
-      setNote('admin', `ለ ${cust.name} ኮድ ${ccode} ተሰጥቷል።`);
-      return;
-    }
     try {
       await updateDoc(doc(db, 'customers', cust.id), {
         area,
@@ -1034,15 +943,6 @@ export default function App() {
   };
 
   const handleRemitCash = async (order: Order) => {
-    if (isDemoMode) {
-      setState((prev) => ({
-        ...prev,
-        orders: prev.orders.map((o) =>
-          o.id === order.id ? {...o, remit: true} : o,
-        ),
-      }));
-      return;
-    }
     try {
       await updateDoc(doc(db, 'orders', order.id), {
         remit: true,
@@ -1097,19 +997,15 @@ export default function App() {
         used: 0,
         cash: payload.type === 'cash',
       };
-      if (isDemoMode) {
-        setState((prev) => ({...prev, customers: [...prev.customers, cust]}));
-      } else {
-        try {
-          await setDoc(doc(db, 'customers', id), {
-            ...cust,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (e) {
-          setNote('admin', handleFirestoreError(e, OperationType.CREATE, `customers/${id}`));
-          return null;
-        }
+      try {
+        await setDoc(doc(db, 'customers', id), {
+          ...cust,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (e) {
+        setNote('admin', handleFirestoreError(e, OperationType.CREATE, `customers/${id}`));
+        return null;
       }
       setNote('admin', '');
       return {name: cust.name, phone: cust.phone, pin, type: typeLabel, ccode};
@@ -1131,30 +1027,22 @@ export default function App() {
         area: payload.areaLabel,
         active: true,
       };
-      if (isDemoMode) {
-        setState((prev) => ({
-          ...prev,
-          merchants: [...prev.merchants, merch],
-          merchantDirectory: [...prev.merchantDirectory, dirEntry],
-        }));
-      } else {
-        try {
-          const batch = writeBatch(db);
-          batch.set(doc(db, 'merchants', id), {
-            ...merch,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.set(doc(db, 'merchantDirectory', id), {
-            ...dirEntry,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          await batch.commit();
-        } catch (e) {
-          setNote('admin', handleFirestoreError(e, OperationType.CREATE, `merchants/${id}`));
-          return null;
-        }
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'merchants', id), {
+          ...merch,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'merchantDirectory', id), {
+          ...dirEntry,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+      } catch (e) {
+        setNote('admin', handleFirestoreError(e, OperationType.CREATE, `merchants/${id}`));
+        return null;
       }
       setNote('admin', '');
       return {name: merch.name, phone: merch.phone, pin, type: typeLabel};
@@ -1168,25 +1056,21 @@ export default function App() {
       email: payload.email.trim().toLowerCase(),
       pin,
     };
-    if (isDemoMode) {
-      setState((prev) => ({...prev, couriers: [...prev.couriers, cour]}));
-    } else {
-      try {
-        await setDoc(doc(db, 'couriers', id), {
-          ...cour,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (e) {
-        setNote('admin', handleFirestoreError(e, OperationType.CREATE, `couriers/${id}`));
-        return null;
-      }
+    try {
+      await setDoc(doc(db, 'couriers', id), {
+        ...cour,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (e) {
+      setNote('admin', handleFirestoreError(e, OperationType.CREATE, `couriers/${id}`));
+      return null;
     }
     setNote('admin', '');
     return {name: cour.name, phone: cour.phone, pin, type: typeLabel};
   };
 
-  // Phone + PIN login handler (for Demo Mode / Admin quick portal switching)
+  // Phone + PIN login handler (for admin portal quick switching)
   const handlePinLogin = (r: Exclude<Role, 'admin'>) => {
     setLoginErr('');
     const cleanPhone = loginPhone.replace(/\D/g, '');
@@ -1210,7 +1094,7 @@ export default function App() {
   };
 
   // ---------- Loading Gate ----------
-  if (!authReady && !isDemoMode) {
+  if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
         <div className="max-w-sm w-full space-y-4">
@@ -1222,84 +1106,232 @@ export default function App() {
     );
   }
 
-  // ---------- Auth Gate (Signed out & not in Demo Mode) ----------
-  if (!user && !isDemoMode) {
+  // ---------- First-Time Mobile-First Sign-In Screen ----------
+  if (!user) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 py-10">
-        <div className="max-w-4xl w-full grid gap-6 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-6 space-y-5">
-            <div className="flex items-center gap-3.5">
-              <img
-                src="/logo.png"
-                alt="ዱቤ ዴሊ"
-                className="w-14 h-14 object-contain p-2 rounded-2xl bg-white shadow-md ring-1 ring-amber-400/40"
-              />
-              <div>
-                <h1 className="font-display font-extrabold text-3xl dd-gradient-text leading-tight">
-                  ዱቤ ዴሊ
-                </h1>
-                <div className="text-[11px] font-bold tracking-[0.28em] text-[#B45F06] mt-0.5">
-                  DUBE DAILY
+      <div className="min-h-[100dvh] flex flex-col justify-between lg:justify-center px-4 py-5 sm:py-8">
+        <div className="max-w-4xl mx-auto w-full flex flex-col gap-4 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-center">
+          {/* Compact Mobile Brand Bar / Desktop Hero */}
+          <div className="lg:col-span-6 space-y-4">
+            {/* Mobile compact brand header */}
+            <div className="flex lg:hidden items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-3 min-w-0">
+                <img
+                  src="/logo.png"
+                  alt="ዱቤ ዴሊ"
+                  className="w-11 h-11 object-contain p-1.5 rounded-2xl bg-white shadow-sm ring-1 ring-amber-400/35 shrink-0"
+                />
+                <div className="min-w-0">
+                  <h1 className="text-xl font-extrabold text-[#0B5B3E] leading-none truncate">
+                    ዱቤ ዴሊ
+                  </h1>
+                  <div className="text-[9.5px] font-bold tracking-[0.28em] text-[#B45F06] mt-1">
+                    DUBE DAILY
+                  </div>
+                </div>
+              </div>
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 border border-black/10 text-[11px] font-semibold text-[#0B5B3E] shrink-0">
+                <MapPin className="w-3 h-3" />
+                አለታ ወንዶ
+              </div>
+            </div>
+
+            {/* Desktop rich emerald hero */}
+            <div className="hidden lg:block rounded-3xl bg-gradient-to-br from-[#0B5B3E] via-[#0F6B45] to-[#163829] text-white p-8 shadow-xl relative overflow-hidden">
+              <div className="absolute -right-14 -top-14 w-48 h-48 rounded-full bg-amber-400/20 blur-2xl pointer-events-none" />
+              <div className="absolute -left-10 -bottom-16 w-44 h-44 rounded-full bg-emerald-300/15 blur-2xl pointer-events-none" />
+
+              <div className="relative z-10 space-y-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src="/logo.png"
+                      alt="ዱቤ ዴሊ"
+                      className="w-14 h-14 object-contain p-2 rounded-2xl bg-white shadow-md"
+                    />
+                    <div>
+                      <h1 className="text-3xl font-extrabold tracking-tight leading-none text-white">
+                        ዱቤ ዴሊ
+                      </h1>
+                      <div className="text-[10px] font-bold tracking-[0.3em] text-[#FFB84D] mt-1">
+                        DUBE DAILY
+                      </div>
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/12 border border-white/20 text-[11px] font-semibold text-amber-200 whitespace-nowrap">
+                    <MapPin className="w-3 h-3" />
+                    አለታ ወንዶ
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <h2 className="text-2xl font-bold leading-snug text-white">
+                    ዛሬ ይግዙ፣ በደመወዝ ይክፈሉ
+                  </h2>
+                  <p className="text-sm text-white/80 leading-relaxed">
+                    በደንበኛ፣ ነጋዴ፣ ዴሊቨሪ ወጣት እና አስተዳደር መካከል የተሳሰረ ፈጣን እና ታማኝ የግሮሰሪ ዱቤ አገልግሎት።
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-2">
+                  <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+                    <ShoppingBag className="w-4 h-4 mx-auto text-[#FFB84D] mb-1" />
+                    <div className="text-[11px] font-bold text-white">ደንበኛ</div>
+                  </div>
+                  <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+                    <Store className="w-4 h-4 mx-auto text-[#FFB84D] mb-1" />
+                    <div className="text-[11px] font-bold text-white">ነጋዴ</div>
+                  </div>
+                  <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center">
+                    <Truck className="w-4 h-4 mx-auto text-[#FFB84D] mb-1" />
+                    <div className="text-[11px] font-bold text-white">ዴሊቨሪ</div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="rounded-3xl overflow-hidden shadow-lg border border-black/5 bg-white">
-              <img
-                src="/banner.jpg"
-                alt="ዛሬ ዱቤ አለ — Dube Daily"
-                className="w-full aspect-[2/1] object-cover block"
-              />
+            <div className="hidden lg:block">
+              <PromoBanner />
             </div>
-
-            <p className="text-sm text-[#5E6B7C] leading-relaxed">
-              በደንበኛ፣ ነጋዴ፣ ዴሊቨሪ ወጣት እና አስተዳደር መካከል የተሳሰረ ዲጂታል የግሮሰሪ ዱቤ እና ፈጣን ዴሊቨሪ መተግበሪያ።
-            </p>
           </div>
 
-          <div className="lg:col-span-6">
-            <section className="dd-surface rounded-3xl p-7 sm:p-8 space-y-5">
-              <div>
-                <h2 className="text-2xl font-bold text-[#0B5B3E]">እንኳን ደህና መጡ</h2>
-                <p className="text-sm text-[#5E6B7C] mt-1">
-                  በGoogle መለያዎ ይግቡ ወይም በማሳያ ሁነታ አራቱንም ፖርታሎች ይሞክሩ።
+          {/* Primary Sign-In Card (immediately above the fold on phones!) */}
+          <div className="lg:col-span-6 space-y-4">
+            <section className="dd-surface rounded-3xl p-5 sm:p-8 space-y-4 sm:space-y-5">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0F6B45]">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  ደህንነቱ የተጠበቀ መግቢያ
+                </div>
+                <h2 className="text-xl sm:text-2xl font-extrabold text-[#16243A] leading-snug">
+                  ዛሬ ይግዙ፣ በደመወዝ ይክፈሉ
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5E6B7C] leading-relaxed">
+                  ለመጀመሪያ ጊዜ በ Google ይግቡ፤ ሌላ ጊዜ በ4 አሃዝ ፒን ብቻ ይገባሉ።
                 </p>
               </div>
 
               {globalErr && (
-                <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">
+                <div className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs sm:text-sm text-rose-800">
                   {globalErr}
                 </div>
               )}
+
+              <div className="rounded-2xl bg-[#0B5B3E]/[0.045] border border-[#0B5B3E]/15 p-3 space-y-1.5">
+                <label className="flex items-start gap-2.5 text-[11.5px] sm:text-xs leading-snug text-[#16243A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => {
+                      setTermsAccepted(e.target.checked);
+                      if (e.target.checked) {
+                        markTermsAccepted();
+                        setGlobalErr('');
+                      }
+                    }}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#0B5B3E] shrink-0"
+                  />
+                  <span>{TERMS_AGREE_LABEL}</span>
+                </label>
+                <div className="pl-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTermsTab('short');
+                      setTermsOpen(true);
+                    }}
+                    className="text-[11.5px] font-bold text-[#0B5B3E] underline underline-offset-2 hover:text-[#0F6B45] cursor-pointer"
+                  >
+                    የአጠቃቀም ውል እና ስምምነት ያንብቡ
+                  </button>
+                </div>
+              </div>
 
               <button
                 type="button"
                 disabled={authBusy}
                 onClick={() => void handleGoogleSignIn()}
-                className="dd-btn-primary w-full rounded-2xl py-4 px-5 text-base font-bold cursor-pointer disabled:opacity-60 min-h-[52px]"
+                className="w-full rounded-2xl py-3.5 sm:py-4 px-5 bg-white hover:bg-slate-50 active:scale-[0.99] border border-black/15 shadow-sm text-sm sm:text-base font-bold text-[#16243A] flex items-center justify-center gap-3 transition cursor-pointer disabled:opacity-60 min-h-[52px]"
               >
-                {authBusy ? 'በመግባት ላይ…' : 'በ Google ይግቡ'}
+                <GoogleIcon />
+                <span>{authBusy ? 'በመግባት ላይ…' : 'በ Google ይግቡ (Sign In)'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={enterDemoMode}
-                className="w-full rounded-2xl py-3.5 px-5 text-sm font-bold bg-black/[0.04] hover:bg-black/[0.08] border border-black/10 text-[#16243A] cursor-pointer min-h-[48px]"
-              >
-                የማሳያ ሁነታ (Local Demo Mode)
-              </button>
+              <div className="rounded-2xl bg-[#0B5B3E]/[0.055] border border-[#0B5B3E]/15 px-3.5 py-3 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-[#0B5B3E]/10 text-[#0B5B3E] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div className="text-xs leading-snug">
+                  <div className="font-bold text-[#0B5B3E]">አንዴ ሳይን ኢን → ቀጥሎ በፒን ብቻ</div>
+                  <div className="text-[#5E6B7C] mt-0.5">
+                    ፒንዎ በስልክዎ ላይ ተጠብቆ ይቀመጣል።
+                  </div>
+                </div>
+              </div>
 
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-black/[0.07]">
-                <span className="text-xs text-[#5E6B7C]">
-                  ደንበኛ፣ ነጋዴ እና ዴሊቨሪ በስልክ ሊጫኑት ይችላሉ
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-black/[0.07]">
+                <a
+                  href="tel:0911959146"
+                  className="text-xs font-semibold text-[#5E6B7C] hover:text-[#0B5B3E]"
+                >
+                  0911 959 146
+                </a>
                 <PWAInstallButton />
               </div>
             </section>
+
+            <div className="lg:hidden">
+              <PromoBanner />
+            </div>
           </div>
         </div>
+        <TermsModal
+          open={termsOpen}
+          onClose={() => setTermsOpen(false)}
+          defaultTab={termsTab}
+          showAcceptButton
+          accepted={termsAccepted}
+          onAccept={() => {
+            setTermsAccepted(true);
+            markTermsAccepted();
+            setGlobalErr('');
+          }}
+        />
         <OfflineBanner />
       </div>
+    );
+  }
+
+  // ---------- Returning User: Quick 4-Digit PIN Unlock ----------
+  if (pinRecord && !pinUnlocked && pinMode === 'none') {
+    return (
+      <>
+        <PinLockScreen
+          mode="unlock"
+          userEmail={(user.email || pinRecord.email).toLowerCase()}
+          userName={pinRecord.displayName || user.displayName || (isAdmin ? 'አስተዳደር' : '')}
+          onUnlock={handleUnlockWithPin}
+          onSignOut={() => void handleSignOut()}
+        />
+        <OfflineBanner />
+      </>
+    );
+  }
+
+  // ---------- First-Time / Change 4-Digit PIN Setup ----------
+  if (pinMode === 'setup') {
+    return (
+      <>
+        <PinLockScreen
+          mode="setup"
+          userEmail={(user.email || '').toLowerCase()}
+          userName={user.displayName || (isAdmin ? 'አስተዳደር' : '')}
+          onSetup={handleSetupPin}
+          onSkipSetup={() => setPinMode('none')}
+          onSignOut={() => void handleSignOut()}
+        />
+        <OfflineBanner />
+      </>
     );
   }
 
@@ -1346,7 +1378,7 @@ export default function App() {
           <h2 className="text-xl font-bold text-[#0B5B3E]">
             {ROLES[r]} መግቢያ
           </h2>
-          {!isAdmin && user?.email && (
+          {!isAdmin && user.email && (
             <p className="text-xs text-[#5E6B7C]">
               የተገናኙበት ኢሜይል፦ <b>{user.email}</b>
             </p>
@@ -1421,7 +1453,7 @@ export default function App() {
 
         {!isAdmin && list.length === 0 && (
           <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3.5 text-sm text-amber-900 leading-relaxed">
-            ይህ Google ኢሜይል ገና በአስተዳዳሪው እንደ {ROLES[r]} አልተመዘገበም። እባክዎ አስተዳዳሪውን ኢሜይልዎን ({user?.email}) እንዲያክል ይጠይቁ።
+            ይህ Google ኢሜይል ገና በአስተዳዳሪው እንደ {ROLES[r]} አልተመዘገበም። እባክዎ አስተዳዳሪውን ኢሜይልዎን ({user.email}) እንዲያክል ይጠይቁ።
           </div>
         )}
 
@@ -1457,7 +1489,7 @@ export default function App() {
             className="w-11 h-11 sm:w-12 sm:h-12 object-contain p-1.5 rounded-2xl bg-white shadow-sm ring-1 ring-amber-400/40 shrink-0"
           />
           <div className="min-w-0">
-            <h1 className="font-display font-extrabold text-xl sm:text-2xl dd-gradient-text leading-tight truncate">
+            <h1 className="font-display font-extrabold text-xl sm:text-2xl text-[#0B5B3E] leading-tight truncate">
               ዱቤ ዴሊ
             </h1>
             <div className="text-[10px] font-bold tracking-[0.26em] text-[#B45F06]">
@@ -1471,25 +1503,13 @@ export default function App() {
             <PWAInstallButton />
           </div>
 
-          {canOpenDrawer && (
-            <button
-              type="button"
-              onClick={() => setMenuOpen(true)}
-              aria-label="ሜኑ"
-              className="w-11 h-11 flex items-center justify-center rounded-2xl bg-white/90 border border-black/10 text-[#16243A] hover:text-[#0B5B3E] shadow-xs cursor-pointer"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          )}
-
           <button
             type="button"
-            onClick={() => void handleSignOut()}
-            title={isDemoMode ? 'ከማሳያ ሁነታ ውጣ' : 'ውጣ'}
-            aria-label={isDemoMode ? 'ከማሳያ ሁነታ ውጣ' : 'ውጣ'}
-            className="w-11 h-11 flex items-center justify-center rounded-2xl bg-white/90 border border-black/10 text-[#5E6B7C] hover:text-rose-700 shadow-xs cursor-pointer"
+            onClick={() => setMenuOpen(true)}
+            aria-label="ሜኑ"
+            className="w-11 h-11 flex items-center justify-center rounded-2xl bg-white/90 border border-black/10 text-[#16243A] hover:text-[#0B5B3E] shadow-xs cursor-pointer"
           >
-            <LogOut className="w-4.5 h-4.5" />
+            <Menu className="w-5 h-5" />
           </button>
         </div>
       </header>
@@ -1499,7 +1519,7 @@ export default function App() {
         aria-label="ፖርታል ምርጫ"
         className="max-w-xl mx-auto px-4 sm:px-6 my-4"
       >
-        <div className="bg-white/65 backdrop-blur-lg border border-white/90 rounded-2xl p-1.5 shadow-sm flex gap-1">
+        <div className="bg-white/70 backdrop-blur-lg border border-white/90 rounded-2xl p-1.5 shadow-sm flex gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = role === item.id;
@@ -1528,27 +1548,6 @@ export default function App() {
 
       {/* Main Content */}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-1 space-y-4">
-        {isDemoMode && (
-          <div className="rounded-2xl bg-amber-500/12 border border-amber-500/30 px-4 py-2.5 text-xs sm:text-sm font-medium text-[#7A3F00] flex items-center justify-between gap-3">
-            <span>የማሳያ ሁነታ፦ ዳታው በዚህ ስልክ ብቻ ይቀመጣል (ከሌሎች ስልኮች ጋር አይጋራም)።</span>
-            <button
-              type="button"
-              onClick={() => {
-                const seed = createDemoSeedState();
-                setState(seed);
-                setWho({
-                  customer: seed.customers[0]?.id || null,
-                  merchant: seed.merchants[0]?.id || null,
-                  courier: seed.couriers[0]?.id || null,
-                });
-              }}
-              className="underline font-bold whitespace-nowrap cursor-pointer"
-            >
-              ዳግም አስጀምር
-            </button>
-          </div>
-        )}
-
         {globalErr && (
           <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">
             {globalErr}
@@ -1628,6 +1627,10 @@ export default function App() {
             onAssignCustomerCode={handleAssignCustomerCode}
             onRemitCash={handleRemitCash}
             onRegisterUser={handleRegisterUser}
+            onOpenTerms={(defaultTab = 'full') => {
+              setTermsTab(defaultTab);
+              setTermsOpen(true);
+            }}
           />
         )}
 
@@ -1644,13 +1647,25 @@ export default function App() {
         onSelectPage={setPage}
         userName={activeEntityName || ROLES[role]}
         userCode={activeEntityCode}
-        isDemoMode={isDemoMode}
+        hasPinLock={Boolean(pinRecord)}
+        onLockApp={() => setPinUnlocked(false)}
+        onSetupPin={() => setPinMode('setup')}
+        onOpenTerms={() => {
+          setTermsTab('short');
+          setTermsOpen(true);
+        }}
         onSwitchUser={
           role !== 'admin' && isAdmin
             ? () => setWho((prev) => ({...prev, [role]: null}))
             : undefined
         }
         onSignOut={() => void handleSignOut()}
+      />
+
+      <TermsModal
+        open={termsOpen}
+        onClose={() => setTermsOpen(false)}
+        defaultTab={termsTab}
       />
 
       <OfflineBanner />

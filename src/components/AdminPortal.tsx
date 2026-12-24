@@ -6,9 +6,10 @@ import {
   br,
   calcOrder,
   formatPhone,
-  GOV_GROUPS,
   LIVE_ORDER_STATUSES,
+  LOCAL_GOV_GROUPS,
   ORDER_STATUS_LABELS,
+  ORG_LEVELS,
   sumOrdersTotal,
   sumTxnsComm,
   sumTxnsNet,
@@ -60,6 +61,7 @@ interface AdminPortalProps {
     letter: string;
     limit: number;
   }) => Promise<{name: string; phone: string; pin: string; type: string; ccode?: string} | null>;
+  onOpenTerms?: (defaultTab?: 'short' | 'full') => void;
 }
 
 export function AdminPortal({
@@ -76,6 +78,7 @@ export function AdminPortal({
   onAssignCustomerCode,
   onRemitCash,
   onRegisterUser,
+  onOpenTerms,
 }: AdminPortalProps) {
   const [regType, setRegType] = useState<RegType>('credit');
   const [regName, setRegName] = useState('');
@@ -84,9 +87,12 @@ export function AdminPortal({
   const [regArea, setRegArea] = useState<AreaCode>('');
   const [regAreaText, setRegAreaText] = useState('');
   const [regHome, setRegHome] = useState('');
+  const [regOrgLevel, setRegOrgLevel] = useState('');
   const [regEmployer, setRegEmployer] = useState('');
+  const [regEmployerCustom, setRegEmployerCustom] = useState('');
   const [regLetter, setRegLetter] = useState('');
   const [regLimit, setRegLimit] = useState('');
+  const [regTermsAgreed, setRegTermsAgreed] = useState(false);
   const [regDone, setRegDone] = useState<{
     name: string;
     phone: string;
@@ -549,6 +555,17 @@ export function AdminPortal({
             onSubmit={async (e) => {
               e.preventDefault();
               setBusy(true);
+              const isCustomOffice =
+                regEmployer === 'ሌላ የመንግስት ተቋም' || regEmployer === 'የግል ድርጅት';
+              const officeLabel =
+                isCustomOffice && regEmployerCustom.trim()
+                  ? regEmployerCustom.trim()
+                  : regEmployer;
+              const combinedEmployer =
+                regType === 'credit'
+                  ? [regOrgLevel, officeLabel].filter(Boolean).join(' · ')
+                  : '';
+
               const res = await onRegisterUser({
                 type: regType,
                 name: regName.trim(),
@@ -557,8 +574,8 @@ export function AdminPortal({
                 area: regArea,
                 areaLabel: regAreaText.trim(),
                 home: regHome.trim(),
-                employer: regEmployer,
-                etype: regEmployer === 'የግል ድርጅት' ? 'private' : regEmployer ? 'gov' : '',
+                employer: combinedEmployer,
+                etype: regEmployer === 'የግል ድርጅት' ? 'private' : combinedEmployer ? 'gov' : '',
                 letter: regLetter.trim(),
                 limit: Number(regLimit) || 0,
               });
@@ -571,9 +588,12 @@ export function AdminPortal({
                 setRegArea('');
                 setRegAreaText('');
                 setRegHome('');
+                setRegOrgLevel('');
                 setRegEmployer('');
+                setRegEmployerCustom('');
                 setRegLetter('');
                 setRegLimit('');
+                setRegTermsAgreed(false);
               }
             }}
           >
@@ -670,54 +690,130 @@ export function AdminPortal({
             )}
 
             {regType === 'credit' && (
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
-                    መስሪያ ቤት
-                  </label>
-                  <select
-                    required
-                    value={regEmployer}
-                    onChange={(e) => setRegEmployer(e.target.value)}
-                    className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
-                  >
-                    <option value="">መስሪያ ቤት ይምረጡ</option>
-                    {GOV_GROUPS.map(([group, list]) => (
-                      <optgroup key={group} label={group}>
-                        {list.map((x) => (
-                          <option key={x} value={x}>
-                            {x}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
+                      የአስተዳደር እርከን (ከተማ / ወረዳ / ዞን)
+                    </label>
+                    <select
+                      required={regEmployer !== 'የግል ድርጅት'}
+                      value={regOrgLevel}
+                      onChange={(e) => setRegOrgLevel(e.target.value)}
+                      className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="">ከተማ / ወረዳ / ዞን ይምረጡ</option>
+                      {ORG_LEVELS.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
+                      መስሪያ ቤት / ተቋም
+                    </label>
+                    <select
+                      required
+                      value={regEmployer}
+                      onChange={(e) => {
+                        setRegEmployer(e.target.value);
+                        if (
+                          e.target.value !== 'ሌላ የመንግስት ተቋም' &&
+                          e.target.value !== 'የግል ድርጅት'
+                        ) {
+                          setRegEmployerCustom('');
+                        }
+                      }}
+                      className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
+                    >
+                      <option value="">መስሪያ ቤት ይምረጡ</option>
+                      {LOCAL_GOV_GROUPS.map(([group, list]) => (
+                        <optgroup key={group} label={group}>
+                          {list.map((x) => (
+                            <option key={x} value={x}>
+                              {x}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
-                    የደብዳቤ ቁጥር
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={regLetter}
-                    onChange={(e) => setRegLetter(e.target.value)}
-                    className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
-                  />
+
+                {(regEmployer === 'ሌላ የመንግስት ተቋም' || regEmployer === 'የግል ድርጅት') && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
+                      {regEmployer === 'የግል ድርጅት'
+                        ? 'የድርጅቱ ስም (አማራጭ)'
+                        : 'የመስሪያ ቤቱ ስም (አማራጭ)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={regEmployerCustom}
+                      onChange={(e) => setRegEmployerCustom(e.target.value)}
+                      placeholder="የተቋሙን ስም ይጻፉ"
+                      className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
+                      የደብዳቤ ቁጥር
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={regLetter}
+                      onChange={(e) => setRegLetter(e.target.value)}
+                      className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
+                      የተፈቀደ የዱቤ ሊሚት (ብር)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      inputMode="decimal"
+                      value={regLimit}
+                      onChange={(e) => setRegLimit(e.target.value)}
+                      className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
-                <div className="sm:col-span-3">
-                  <label className="block text-xs font-semibold text-[#5E6B7C] mb-1.5">
-                    የተፈቀደ የዱቤ ሊሚት (ብር)
+
+                <div className="rounded-2xl bg-[#0B5B3E]/[0.045] border border-[#0B5B3E]/15 p-3.5 space-y-2">
+                  <label className="flex items-start gap-2.5 text-xs leading-snug text-[#16243A] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={regTermsAgreed}
+                      onChange={(e) => setRegTermsAgreed(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded accent-[#0B5B3E] shrink-0"
+                    />
+                    <span>
+                      ደንበኛው የዱቤ ዴይሊ የአጠቃቀም ውል እና የብድር ስምምነት (በ8% ወርሃዊ የአገልግሎት ክፍያ)
+                      አንብቦ ተስማምቷል።
+                    </span>
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    inputMode="decimal"
-                    value={regLimit}
-                    onChange={(e) => setRegLimit(e.target.value)}
-                    className="w-full rounded-2xl px-4 py-3 bg-black/[0.035] border border-black/10 text-sm focus:border-amber-500 focus:outline-none"
-                  />
+                  {onOpenTerms && (
+                    <div className="pl-6">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTerms('full')}
+                        className="text-xs font-bold text-[#0B5B3E] underline underline-offset-2 hover:text-[#0F6B45] cursor-pointer"
+                      >
+                        ሙሉ የብድር ውል ይመልከቱ / ያትሙ
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

@@ -2,9 +2,12 @@ import {
   BarChart3,
   FileText,
   Home,
+  KeyRound,
+  Lock,
   LogOut,
   Package,
   Plus,
+  Scale,
   TrendingUp,
   User,
   Users,
@@ -45,9 +48,12 @@ interface DrawerMenuProps {
   onSelectPage: (page: string | null) => void;
   userName: string;
   userCode?: string;
+  hasPinLock: boolean;
+  onLockApp: () => void;
+  onSetupPin: () => void;
+  onOpenTerms?: () => void;
   onSwitchUser?: () => void;
   onSignOut?: () => void;
-  isDemoMode: boolean;
 }
 
 export function DrawerMenu({
@@ -58,9 +64,12 @@ export function DrawerMenu({
   onSelectPage,
   userName,
   userCode,
+  hasPinLock,
+  onLockApp,
+  onSetupPin,
+  onOpenTerms,
   onSwitchUser,
   onSignOut,
-  isDemoMode,
 }: DrawerMenuProps) {
   if (!open) return null;
 
@@ -142,6 +151,58 @@ export function DrawerMenu({
         </div>
 
         <div className="pt-4 mt-4 border-t border-black/10 space-y-2">
+          {onOpenTerms && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenTerms();
+                onClose();
+              }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-black/[0.035] hover:bg-black/[0.07] text-xs font-bold text-[#16243A] cursor-pointer min-h-[42px]"
+            >
+              <Scale className="w-4 h-4 text-[#0B5B3E]" />
+              <span>የአጠቃቀም ውል እና ስምምነት</span>
+            </button>
+          )}
+          {hasPinLock ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onLockApp();
+                  onClose();
+                }}
+                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-[#0B5B3E]/10 hover:bg-[#0B5B3E]/15 text-xs font-bold text-[#0B5B3E] cursor-pointer min-h-[44px]"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>ቆልፍ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSetupPin();
+                  onClose();
+                }}
+                className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-2xl bg-black/[0.04] hover:bg-black/[0.08] text-xs font-bold text-[#16243A] cursor-pointer min-h-[44px]"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>ፒን ቀይር</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onSetupPin();
+                onClose();
+              }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-[#0B5B3E]/10 hover:bg-[#0B5B3E]/15 text-sm font-bold text-[#0B5B3E] cursor-pointer min-h-[44px]"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>የመግቢያ ፒን አዘጋጅ</span>
+            </button>
+          )}
+
           {onSwitchUser && (
             <button
               type="button"
@@ -165,7 +226,7 @@ export function DrawerMenu({
               className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-rose-500/30 text-rose-700 hover:bg-rose-50 text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               <LogOut className="w-4 h-4" />
-              <span>{isDemoMode ? 'ከማሳያ ሁነታ ውጣ' : 'ውጣ (Sign Out)'}</span>
+              <span>ውጣ</span>
             </button>
           )}
         </div>
